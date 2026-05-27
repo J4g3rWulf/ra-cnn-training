@@ -11,7 +11,7 @@ BATCH_SIZE = 24                 # Mesmo tamanho de lote usado no treinamento
 TEST_DIR = './images/test/' 
 
 # Carregar modelo treinado
-model = tf.keras.models.load_model('trash_classifier_model_finetuned.keras', compile=False)  # Carregar o modelo salvo
+model = tf.keras.models.load_model('trash_classifier_model_efficientnet.keras', compile=False)  # Carregar o modelo salvo
 
 # Carregar conjunto de teste
 test_ds = tf.keras.preprocessing.image_dataset_from_directory(
