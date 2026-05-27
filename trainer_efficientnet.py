@@ -100,7 +100,7 @@ base_model.trainable = False  # Fase 1: backbone congelado
 # ─── Modelo (Functional API) ──────────────────────────────────────────────────
 inputs  = tf.keras.Input(shape=(IMAGE_SIZE[0], IMAGE_SIZE[1], 3))
 x       = data_augmentation(inputs)
-x       = base_model(x, training=False)  # training=False mantém BN do ImageNet
+x       = base_model(x, training=False)  # training=False: BN usa estatísticas salvas, não atualiza durante treino da fase 1
 x       = layers.GlobalAveragePooling2D()(x)
 x       = layers.Dense(256, activation='relu',
                         kernel_regularizer=regularizers.l2(1e-4))(x)
@@ -137,7 +137,7 @@ base_model.trainable = True
 for layer in base_model.layers[:FINE_TUNE_AT]:
     layer.trainable = False
 
-# LR muito baixo para não destruir os pesos do ImageNet
+# LR muito baixo para ajuste fino sem degradar os pesos aprendidos na fase 1
 model.compile(
     optimizer=tf.keras.optimizers.Adam(learning_rate=1e-5),
     loss=loss_fn,          # mesma focal loss com pesos por classe
