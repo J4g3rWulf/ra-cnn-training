@@ -27,7 +27,7 @@ try:
 
     tflite_model = converter.convert()
 
-    output_path = 'model_efficientnet_v1.tflite' # Mudar a versão se for converter um novo modelo
+    output_path = 'model_efficientnet_v2.tflite' # Mudar a versão se for converter um novo modelo
     with open(output_path, 'wb') as f:
         f.write(tflite_model)
 

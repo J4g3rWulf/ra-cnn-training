@@ -1,6 +1,8 @@
 import tensorflow as tf
 from tensorflow.keras import layers, regularizers
 from tensorflow.keras.callbacks import EarlyStopping, ReduceLROnPlateau, ModelCheckpoint
+from sklearn.utils.class_weight import compute_class_weight
+import numpy as np
 import json
 
 # Threads
@@ -10,14 +12,14 @@ tf.config.threading.set_inter_op_parallelism_threads(4)
 # Configuração
 IMAGE_SIZE    = (256, 256)
 BATCH_SIZE    = 24
-EPOCHS_PHASE1 = 30    # Backbone congelado - aprende só o classificador
-EPOCHS_PHASE2 = 20    # Fine-tuning - ajuste fino do backbone
+EPOCHS_PHASE1 = 30    # Backbone congelado — aprende só o classificador
+EPOCHS_PHASE2 = 20    # Fine-tuning — ajuste fino do backbone
 DATA_DIR      = './images/train'
 VALIDATION_SPLIT_CF = 0.1
-FINE_TUNE_AT  = 200   # Congelar camadas 0..199, descongelar 200 em diante
+FINE_TUNE_AT  = 300   # Congelar camadas 0..299, descongelar 300 em diante
 
 # ─── Focal Loss ───────────────────────────────────────────────────────────────
-def focal_loss_multiclass(y_true, y_pred, alpha=0.25, gamma=3.0):
+def focal_loss_multiclass(y_true, y_pred, alpha=None, gamma=3.0):
     num_classes   = tf.shape(y_pred)[-1]
     y_true_onehot = tf.one_hot(tf.cast(y_true, tf.int32), depth=num_classes)
     epsilon       = tf.keras.backend.epsilon()
@@ -25,8 +27,12 @@ def focal_loss_multiclass(y_true, y_pred, alpha=0.25, gamma=3.0):
     pt            = tf.reduce_sum(y_true_onehot * y_pred, axis=-1)
     mod_factor    = tf.pow(1. - pt, gamma)
     ce            = -tf.math.log(pt)
-    alpha_factor  = alpha if isinstance(alpha, (float, int)) else \
-                    tf.reduce_sum(y_true_onehot * alpha, axis=-1)
+    if alpha is None:
+        alpha_factor = 1.0
+    elif isinstance(alpha, (float, int)):
+        alpha_factor = alpha
+    else:
+        alpha_factor = tf.reduce_sum(y_true_onehot * alpha, axis=-1)
     return tf.reduce_mean(alpha_factor * mod_factor * ce)
 
 # ─── Dataset ──────────────────────────────────────────────────────────────────
@@ -44,6 +50,24 @@ val_ds = tf.keras.preprocessing.image_dataset_from_directory(
 class_names = train_ds.class_names
 AUTOTUNE    = tf.data.AUTOTUNE
 
+# ─── Pesos de classe (calculado antes do cache/shuffle) ───────────────────────
+all_labels = np.concatenate([y.numpy() for _, y in train_ds])
+class_weights_array = compute_class_weight(
+    class_weight='balanced',
+    classes=np.arange(len(class_names)),
+    y=all_labels
+)
+# Normaliza para usar como alpha na focal loss
+alpha_weights = (class_weights_array / class_weights_array.sum()).tolist()
+print("\nPesos por classe:")
+for name, weight in zip(class_names, alpha_weights):
+    print(f"  {name}: {weight:.4f}")
+
+# Closure que captura alpha_weights para usar nos dois compiles
+def loss_fn(y_true, y_pred):
+    return focal_loss_multiclass(y_true, y_pred, alpha=alpha_weights)
+
+# ─── Pipeline ─────────────────────────────────────────────────────────────────
 train_ds = (train_ds.cache().shuffle(1000)
             .map(lambda x, y: (x, y), num_parallel_calls=AUTOTUNE)
             .prefetch(AUTOTUNE))
@@ -53,8 +77,8 @@ val_ds   = (val_ds.cache()
 
 # ─── Data Augmentation ────────────────────────────────────────────────────────
 data_augmentation = tf.keras.Sequential([
-    layers.RandomFlip("horizontal_and_vertical"),
-    layers.RandomRotation(0.2),
+    layers.RandomFlip("horizontal"),       # Só horizontal — objetos não aparecem invertidos
+    layers.RandomRotation(0.2),            # ±72° cobre objetos inclinados/tombados
     layers.RandomTranslation(0.1, 0.1),
     layers.RandomZoom(0.2),
     layers.RandomContrast(0.2),
@@ -63,7 +87,7 @@ data_augmentation = tf.keras.Sequential([
 ], name="data_augmentation")
 
 # ─── Backbone ─────────────────────────────────────────────────────────────────
-# include_preprocessing=True: aceita pixels [0,255] - sem mudanças no app Android
+# include_preprocessing=True: aceita pixels [0,255] — sem mudanças no app Android
 # weights='imagenet': pesos pré-treinados em 14M de imagens
 base_model = tf.keras.applications.EfficientNetV2B0(
     include_top=False,
@@ -94,7 +118,7 @@ checkpoint = ModelCheckpoint(
 print("\n=== Fase 1: Backbone congelado ===")
 model.compile(
     optimizer=tf.keras.optimizers.Adam(learning_rate=1e-3),
-    loss=focal_loss_multiclass,
+    loss=loss_fn,          # focal loss com pesos por classe
     metrics=['accuracy']
 )
 model.fit(
@@ -116,7 +140,7 @@ for layer in base_model.layers[:FINE_TUNE_AT]:
 # LR muito baixo para não destruir os pesos do ImageNet
 model.compile(
     optimizer=tf.keras.optimizers.Adam(learning_rate=1e-5),
-    loss=focal_loss_multiclass,
+    loss=loss_fn,          # mesma focal loss com pesos por classe
     metrics=['accuracy']
 )
 model.fit(
