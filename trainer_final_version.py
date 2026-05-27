@@ -89,7 +89,7 @@ data_augmentation = tf.keras.Sequential([
 # Modelo CNN personalizado
 model = models.Sequential([
     data_augmentation,                                      
-    layers.Rescaling(1./255, input_shape=(IMAGE_SIZE, 3)),  # Normalizar valores de pixels
+    layers.Rescaling(1./255, input_shape=(IMAGE_SIZE[0], IMAGE_SIZE[1], 3)),  # Normalizar valores de pixels
 
     layers.Conv2D(32, (3, 3), activation='relu'),           # Primeira camada convolucional
     layers.BatchNormalization(),                            # Normalização das ativações
