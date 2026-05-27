@@ -1,33 +1,57 @@
-# 🧠 Rede Neural - Classificador de Lixo
+# 🧠 Rede Neural — Classificador de Lixo Reciclável
 
 > Este repositório contém os códigos de **treinamento, avaliação e conversão** da rede neural usada no aplicativo **RecycleApp**.
 
-> O objetivo do modelo é **classificar imagens de lixo** em múltiplas categorias (ex.: garrafa de vidro, copo plástico, papel amassado, etc.), gerando um **arquivo `.tflite` otimizado para rodar localmente no Android**, sem necessidade de internet.
+> O objetivo do modelo é **classificar imagens de resíduos** em 10 categorias específicas (ex.: garrafa de vidro, copo plástico, papel amassado, etc.), mapeadas para 4 superclasses de reciclagem (Vidro, Plástico, Papel, Metal), gerando um **arquivo `.tflite` otimizado para rodar localmente no Android**, sem necessidade de internet.
 
 > O código-fonte do aplicativo Android que integra este modelo está disponível em:
-
 > 👉 [Repositório do RecycleApp](https://github.com/J4g3rWulf/automatic-happiness)
+
+---
+
+## 📈 Evolução do modelo
+
+Este repositório documenta a evolução do classificador ao longo de duas fases distintas:
+
+### Fase 1 — TCC (CNN Customizada)
+
+Durante o desenvolvimento do TCC, foi implementada uma **CNN customizada treinada do zero**, com 5 blocos convolucionais e focal loss multiclasse para lidar com o desbalanceamento de classes. O modelo atingiu **74% de F1-score** no conjunto de teste, resultado considerado satisfatório dado o tamanho reduzido do dataset (~1.000 imagens).
+
+### Fase 2 — Pós-TCC (Transfer Learning com EfficientNetV2B0)
+
+Após a entrega e aprovação do TCC, o projeto foi aprimorado voluntariamente com uma abordagem de **transfer learning** utilizando o backbone **EfficientNetV2B0**, pré-treinado no ImageNet. Em vez de aprender a reconhecer padrões visuais do zero, o modelo parte de um backbone que já domina extração de texturas, formas e reflexos - características fundamentais para distinguir vidro de plástico ou papel de papelão.
+
+O resultado foi um salto de **74% para 96% de F1-score**, com 6 das 10 classes atingindo 100% de acurácia no teste.
+
+| Modelo     | Abordagem                               | F1-score |
+| ---------- | --------------------------------------- | -------- |
+| TCC        | CNN customizada do zero                 | 74%      |
+| Pós-TCC v1 | EfficientNetV2B0 + transfer learning    | 93%      |
+| Pós-TCC v2 | EfficientNetV2B0 + focal loss ponderada | **96%**  |
+
+Ambas as abordagens estão documentadas e disponíveis neste repositório para fins comparativos.
 
 ---
 
 ## ⚙️ Tecnologias utilizadas
 
-- **Linguagem:** Python
-- **Deep Learning:** TensorFlow 2 / Keras
+- **Linguagem:** Python 3.13+
+- **Deep Learning:** TensorFlow 2.21 / Keras
+- **Backbone:** EfficientNetV2B0 (pré-treinado no ImageNet)
 - **Pré-processamento de imagens:** Pillow (PIL)
 - **Métricas e avaliação:** scikit-learn
 - **Visualização:** Matplotlib + Seaborn
 - **Outros:**
   - Camadas de aumento de dados (data augmentation) do Keras
-  - Callbacks de treinamento (`EarlyStopping`, `ReduceLROnPlateau`)
-  - Conversão para TensorFlow Lite (`tf.lite.TFLiteConverter`)
+  - Callbacks de treinamento (`EarlyStopping`, `ReduceLROnPlateau`, `ModelCheckpoint`)
+  - Conversão para TensorFlow Lite com quantização Float16
 
 ---
 
 ## 🧱 Estrutura do projeto
 
 ```text
-TCC/
+recycle-model-test/
 ├─ images/
 │  ├─ train/                # Conjunto de treino + validação (subpastas por classe)
 │  │  ├─ glass_bottle/
@@ -42,33 +66,36 @@ TCC/
 │  │  └─ plastic_transparent_cup/
 │  └─ test/                 # Conjunto de teste (mesmos nomes de pastas/classes)
 │
-├─ venv/                    # (Opcional) Ambiente virtual Python
-│
-├─ trainer_final_version.py # Script principal de treinamento da rede neural
+├─ trainer_efficientnet.py  # ⭐ Treinamento principal — EfficientNetV2B0 (96% F1)
+├─ trainer_cnn.py           # Treinamento alternativo — CNN customizada (abordagem do TCC)
 ├─ evaluate.py              # Avaliação em conjunto de teste + matriz de confusão
 ├─ resize_images.py         # Utilitário para padronizar tamanho das imagens
-├─ tflite_converter.py      # Conversão do modelo Keras (.keras) para TFLite (.tflite)
-└─ trash_classifier_model_finetuned.keras
-                            # Modelo treinado salvo em formato Keras
+├─ tflite_converter.py      # Conversão do modelo Keras para TFLite (Float16)
+├─ class_names.json         # Mapeamento de índices para nomes de classes (gerado pelo treino)
+├─ model_efficientnet_v2.tflite  # ⭐ Modelo oficial em uso no app (96% F1)
+├─ model_efficientnet_v1.tflite  # Versão anterior (93% F1, histórico)
+├─ requirements.txt         # Dependências do projeto
+└─ .gitignore
 ```
 
-Obs.: O dataset não é versionado no GitHub por questões de tamanho/licença.
-O repositório assume que você já tem as pastas `images/train` e `images/test` organizadas por classe.
+> Os modelos `.keras` não são versionados por serem arquivos grandes (gerados localmente pelo treino).
 
 ---
 
 ## 🧪 Pipeline do modelo
 
-A pipeline da rede neural é dividida em 4 etapas principais:
-1. Preparação do dataset
-2. Treinamento da CNN com focal loss
-3. Avaliação em conjunto de teste
-4. Conversão para TensorFlow Lite (`.tflite`)
+A pipeline é dividida em 4 etapas:
 
+1. Preparação do dataset
+2. Treinamento (CNN customizada ou EfficientNetV2B0)
+3. Avaliação em conjunto de teste
+4. Conversão para TensorFlow Lite
+
+---
 
 ### 1️⃣ Preparação do dataset
 
-O TensorFlow usa a função `image_dataset_from_directory`, que espera a seguinte estrutura de pastas:
+O TensorFlow usa `image_dataset_from_directory`, que espera:
 
 ```text
 images/
@@ -78,88 +105,74 @@ images/
 │  └─ ...
 └─ test/
    ├─ classe_1/
-   ├─ classe_2/
    └─ ...
 ```
 
-Cada subpasta representa uma classe e contém apenas imagens daquele tipo.
+#### 🔧 Padronização do tamanho das imagens
 
+O script `resize_images.py` padroniza as imagens sem sobrescrever os originais:
 
-#### 🔧 Padronização opcional do tamanho das imagens
+1. Abre todas as imagens da pasta `images/train`
+2. Corrige rotação com base no EXIF
+3. Converte para RGB
+4. Redimensiona mantendo proporção (`thumbnail`)
+5. Aplica padding cinza neutro para tamanho fixo (`TARGET_SIZE`)
+6. Salva em `images/train_resized/` (não destrutivo)
 
-  O script `resize_images.py` é um utilitário que:
-  1. Abre todas as imagens da pasta `images/train`;
-  2. Corrige rotação com base no EXIF;
-  3. Converte para RGB;
-  4. Redimensiona mantendo proporção (`thumbnail`);
-  5. Faz padding para um tamanho fixo (`TARGET_SIZE`);
-  6. Sobrescreve os arquivos originais.
-
-Trecho central:
-
-```text
-DATA_DIR = "images/train"
-TARGET_SIZE = (299, 299)
-
-img = Image.open(filepath)
-img = ImageOps.exif_transpose(img)
-img = img.convert("RGB")
-img.thumbnail(TARGET_SIZE, Image.Resampling.LANCZOS)
-img_padded = ImageOps.pad(img, TARGET_SIZE, color="white")
-img_padded.save(filepath, quality=90)
+```python
+DATA_DIR   = "./images/train"
+OUTPUT_DIR = "./images/train_resized"
+TARGET_SIZE = (256, 256)  # Compatível com IMAGE_SIZE do trainer
 ```
-
-⚠️ No treinamento atual o modelo usa `IMAGE_SIZE = (256, 256)`.
-O `resize_images.py` pode ser ajustado para o mesmo tamanho, se necessário.
 
 ---
 
-### 2️⃣ Treinamento da rede neural (`trainer_final_version.py`)
+### 2️⃣a Treinamento — EfficientNetV2B0 (`trainer_efficientnet.py`) ⭐
 
-#### 📥 Carregamento do dataset
+#### Por que EfficientNetV2B0?
 
-O script separa automaticamente treino e validação a partir da pasta `images/train`:
+Uma CNN treinada do zero precisa aprender a reconhecer bordas, texturas e formas a partir de ~1.000 imagens - uma tarefa difícil com dados tão limitados. O EfficientNetV2B0 foi pré-treinado pelo Google no ImageNet com 14 milhões de imagens e já domina essas habilidades visuais. O treino apenas ensina ao backbone quais são as 10 classes específicas do projeto.
 
-```text
-IMAGE_SIZE = (256, 256)
-    BATCH_SIZE = 24
-    VALIDATION_SPLIT_CF = 0.1  # 10% para validação
-    DATA_DIR = "./images/train"
+#### 2 fases de treinamento
 
-train_ds = tf.keras.preprocessing.image_dataset_from_directory(
-    DATA_DIR,
-    validation_split=VALIDATION_SPLIT_CF,
-    subset="training",
-    seed=123,
-    image_size=IMAGE_SIZE,
-    batch_size=BATCH_SIZE
-)
+**Fase 1 — Backbone congelado:**
+O backbone permanece fixo. Apenas o classificador final (Dense + Dropout + Softmax) aprende. LR alto (`1e-3`) porque só poucos parâmetros mudam.
 
-val_ds = tf.keras.preprocessing.image_dataset_from_directory(
-    DATA_DIR,
-    validation_split=VALIDATION_SPLIT_CF,
-    subset="validation",
-    seed=123,
-    image_size=IMAGE_SIZE,
-    batch_size=BATCH_SIZE
+**Fase 2 — Fine-tuning conservador:**
+As últimas camadas do backbone são descongeladas (`FINE_TUNE_AT = 300`). LR muito baixo (`1e-5`) para não degradar os pesos aprendidos na fase 1.
+
+```python
+# Backbone pré-treinado
+base_model = tf.keras.applications.EfficientNetV2B0(
+    include_top=False,
+    weights='imagenet',
+    input_shape=(256, 256, 3),
+    include_preprocessing=True   # aceita pixels [0,255] — sem mudanças no app Android
 )
 ```
 
-Depois o pipeline é otimizado com:
+#### Focal Loss com pesos por classe
 
-- `cache()` – cache em memória;
-- `shuffle()` – embaralhamento do treino;
-- `map(..., num_parallel_calls=AUTOTUNE)` – processamento em múltiplas threads;
-- `prefetch(AUTOTUNE)` – sobreposição de I/O e computação.
+Em vez de alpha escalar fixo, os pesos são calculados automaticamente pelo dataset real, dando mais importância às classes com menos imagens:
 
-#### 🎛 Aumento de dados (data augmentation)
+```python
+from sklearn.utils.class_weight import compute_class_weight
 
-Para melhorar a generalização, o modelo aplica várias transformações aleatórias apenas no treino:
+all_labels = np.concatenate([y.numpy() for _, y in train_ds])
+class_weights_array = compute_class_weight(
+    class_weight='balanced',
+    classes=np.arange(len(class_names)),
+    y=all_labels
+)
+alpha_weights = (class_weights_array / class_weights_array.sum()).tolist()
+```
 
-```text
+#### Data augmentation
+
+```python
 data_augmentation = tf.keras.Sequential([
-    layers.RandomFlip("horizontal_and_vertical"),
-    layers.RandomRotation(0.2),
+    layers.RandomFlip("horizontal"),      # Só horizontal - objetos não aparecem invertidos
+    layers.RandomRotation(0.2),           # ±72° cobre objetos inclinados/tombados
     layers.RandomTranslation(0.1, 0.1),
     layers.RandomZoom(0.2),
     layers.RandomContrast(0.2),
@@ -168,267 +181,179 @@ data_augmentation = tf.keras.Sequential([
 ])
 ```
 
-#### 🧩 Arquitetura da CNN
+---
 
-A rede é uma CNN customizada, com 5 blocos convolucionais e pooling global:
+### 2️⃣b Treinamento alternativo — CNN Customizada (`trainer_cnn.py`)
 
-```text
+Abordagem original desenvolvida no TCC. CNN de 5 blocos convolucionais treinada do zero com focal loss e duas fases de treino. Mantida no repositório para fins comparativos e documentação da evolução do projeto.
+
+```python
 model = models.Sequential([
     data_augmentation,
-    layers.Rescaling(1./255, input_shape=(IMAGE_SIZE, 3)),  # Normalização
-
+    layers.Rescaling(1./255, input_shape=(256, 256, 3)),
     layers.Conv2D(32, (3, 3), activation='relu'),
     layers.BatchNormalization(),
     layers.MaxPooling2D(2, 2),
-
-    layers.Conv2D(64, (3, 3), activation='relu'),
-    layers.MaxPooling2D(2, 2),
-
-    layers.Conv2D(128, (3, 3), activation='relu'),
-    layers.MaxPooling2D(2, 2),
-
-    layers.Conv2D(256, (3, 3), activation='relu'),
-    layers.MaxPooling2D(2, 2),
-
-    layers.Conv2D(512, (3, 3), activation='relu'),
-    layers.MaxPooling2D(2, 2),
-
+    # ... 4 blocos adicionais
     layers.GlobalAveragePooling2D(),
-
-    layers.Dense(512, activation='relu',
-                kernel_regularizer=regularizers.l2(1e-4)),
+    layers.Dense(512, activation='relu', kernel_regularizer=regularizers.l2(1e-4)),
     layers.Dropout(0.4),
-
     layers.Dense(len(class_names), activation='softmax')
 ])
 ```
 
-Conceitualmente, a entrada é uma imagem 256×256×3 (RGB normalizada para `[0,1]`).
-
-#### 🎯 Função de perda: Focal Loss multiclasse
-
-Em vez da entropia cruzada padrão, o projeto usa Focal Loss, mais robusta em cenários com classes desbalanceadas:
-
-```text
-def focal_loss_multiclass(y_true, y_pred, alpha=0.25, gamma=3.0):
-    num_classes = tf.shape(y_pred)[-1]
-    y_true_onehot = tf.one_hot(tf.cast(y_true, tf.int32), depth=num_classes)
-
-    epsilon = tf.keras.backend.epsilon()
-    y_pred = tf.clip_by_value(y_pred, epsilon, 1. - epsilon)
-
-    pt = tf.reduce_sum(y_true_onehot * y_pred, axis=-1)
-    modulating_factor = tf.pow(1. - pt, gamma)
-    ce = -tf.math.log(pt)
-
-    if isinstance(alpha, (float, int)):
-        alpha_factor = alpha
-    else:
-        alpha_factor = tf.reduce_sum(y_true_onehot * alpha, axis=-1)
-
-    loss = alpha_factor * modulating_factor * ce
-    return tf.reduce_mean(loss)
-```
-
-O modelo é compilado com:
-
-```text
-model.compile(
-    optimizer=tf.keras.optimizers.Adam(learning_rate=5e-4),
-    loss=focal_loss_multiclass,
-    metrics=['accuracy']
-)
-```
-
-#### ⏱ Callbacks e treinamento em duas fases
-
-O treinamento é dividido em duas fases, ambas com Early Stopping e ajuste dinâmico da taxa de aprendizado:
-
-- `EPOCHS_INITIAL = 70` – treino principal
-- `EPOCHS_FINE_TUNE = 35` – ajuste fino com LR reduzida
-
-Callbacks principais:
-
-```text
-reduce_lr = ReduceLROnPlateau(
-    monitor='val_loss',
-    factor=0.5,
-    patience=3,
-    min_lr=1e-6,
-    verbose=1
-)
-
-early_stop_initial = EarlyStopping(
-    monitor='val_loss',
-    patience=10,
-    restore_best_weights=True
-)
-```
-
-Após a primeira fase, o código mantém a learning rate atual, recompila o modelo e executa o segundo treinamento com callbacks mais agressivos.
-
-Ao final:
-
-```text
-model.save('trash_classifier_model_finetuned.keras')
-```
+---
 
 ### 3️⃣ Avaliação do modelo (`evaluate.py`)
 
-O script `evaluate.py` carrega:
-
-- O modelo salvo (`trash_classifier_model_finetuned.keras`);
-- O conjunto de teste em `./images/test/`.
-
-```text
-IMAGE_SIZE = (256, 256)
-BATCH_SIZE = 24
-TEST_DIR = './images/test/'
-
-model = tf.keras.models.load_model('trash_classifier_model_finetuned.keras', compile=False)
-
-test_ds = tf.keras.preprocessing.image_dataset_from_directory(
-    TEST_DIR,
-    image_size=IMAGE_SIZE,
-    batch_size=BATCH_SIZE,
-    shuffle=False
-)
-class_names = test_ds.class_names
-```
-
-Ele calcula:
+Carrega o modelo e o conjunto de teste e calcula:
 
 - Acurácia e log loss por classe
 - Acurácia, precisão, recall e F1-score globais
 - Matriz de confusão (visualizada via Seaborn)
 
-Trecho principal:
-
-```text
-overall_acc = accuracy_score(y_true, y_pred)
-overall_prec = precision_score(y_true, y_pred, average='weighted', zero_division=0)
-overall_rec = recall_score(y_true, y_pred, average='weighted', zero_division=0)
-overall_f1 = f1_score(y_true, y_pred, average='weighted', zero_division=0)
-
-cm = confusion_matrix(y_true, y_pred, labels=range(len(class_names)))
-sns.heatmap(cm, annot=True, fmt='d', cmap='Blues',
-            xticklabels=class_names, yticklabels=class_names)
+```python
+model = tf.keras.models.load_model(
+    'trash_classifier_model_efficientnet.keras',
+    compile=False,
+    custom_objects={'focal_loss_multiclass': focal_loss_multiclass}
+)
 ```
+
+#### Resultados do modelo EfficientNetV2B0 v2
+
+| Classe                  | Acurácia |
+| ----------------------- | -------- |
+| glass_bottle            | 90%      |
+| glass_cup               | 90%      |
+| metal_can               | 100%     |
+| paper_bag               | 100%     |
+| paper_ball              | 100%     |
+| paper_milk_package      | 100%     |
+| paper_package           | 100%     |
+| plastic_bottle          | 90%      |
+| plastic_cup             | 100%     |
+| plastic_transparent_cup | 90%      |
+| **F1-score geral**      | **96%**  |
+
+Os 4 erros restantes ocorrem entre materiais transparentes (vidro vs. plástico), o que representa o limite natural do dataset atual.
+
+---
 
 ### 4️⃣ Conversão para TensorFlow Lite (`tflite_converter.py`)
 
-Por fim, o modelo é convertido para um `.tflite` otimizado, que é o formato usado no app Android:
+O modelo é convertido com **quantização Float16**, que reduz o tamanho em ~50% mantendo precisão próxima ao original:
 
-```text
-import tensorflow as tf
-
-model = tf.keras.models.load_model('trash_classifier_model_finetuned.keras')
+```python
+model = tf.keras.models.load_model(
+    'trash_classifier_model_efficientnet.keras',
+    compile=False,
+    custom_objects={'focal_loss_multiclass': focal_loss_multiclass}
+)
 
 converter = tf.lite.TFLiteConverter.from_keras_model(model)
 converter.optimizations = [tf.lite.Optimize.DEFAULT]
+converter.target_spec.supported_types = [tf.float16]
 
 tflite_model = converter.convert()
 
-with open('trash_classifier_model_optimized.tflite', 'wb') as f:
+with open('model_efficientnet_v2.tflite', 'wb') as f:
     f.write(tflite_model)
 ```
 
-`tf.lite.Optimize.DEFAULT` ativa otimizações padrão do TensorFlow Lite (como quantização de pesos), reduzindo o tamanho do modelo e ajudando no desempenho em dispositivos móveis.
+O `custom_objects` é necessário porque o modelo foi salvo com a função de perda customizada e precisa dela para deserialização.
 
 ---
 
-## ▶️ Como reproduzir o experimento localmente
+## ▶️ Como reproduzir localmente
 
-### 1. Criar e ativar ambiente virtual (opcional, mas recomendado)
+### 1. Clonar o repositório
 
-```text
-python -m venv venv
+```bash
+git clone https://github.com/GianlucaPaz/solid-dollop.git
+cd solid-dollop
+```
+
+### 2. Criar e ativar ambiente virtual
+
+```bash
+python -m venv .venv
+
 # Windows
-venv\Scripts\activate
+.venv\Scripts\activate
+
 # Linux / macOS
-source venv/bin/activate
+source .venv/bin/activate
 ```
 
-### 2. Instalar dependências
+### 3. Instalar dependências
 
-```text
-pip install tensorflow numpy matplotlib seaborn scikit-learn pillow
+```bash
+pip install -r requirements.txt
 ```
 
-(ou via `requirements.txt`, se criado)
+### 4. Organizar o dataset
 
-### 3. Organizar o dataset
+Colocar as imagens em:
 
-- Colocar as imagens em `images/train/<nome_da_classe>/...`
-- Colocar o conjunto de teste em `images/test/<nome_da_classe>/...`
-- Os nomes das pastas de `train/` e `test/` devem ser idênticos.
+- `images/train/<nome_da_classe>/` — treino e validação
+- `images/test/<nome_da_classe>/` — teste final (imagens que o modelo nunca viu)
 
-### 4. (Opcional) Padronizar tamanho das imagens
+Os nomes das subpastas em `train/` e `test/` devem ser idênticos.
 
-```text
+### 5. (Opcional) Padronizar tamanho das imagens
+
+```bash
 python resize_images.py
 ```
 
-### 5. Treinar o modelo
+### 6. Treinar o modelo
 
-```text
-python trainer_final_version.py
+```bash
+# Abordagem principal — EfficientNetV2B0 (recomendada)
+python trainer_efficientnet.py
+
+# Abordagem alternativa — CNN customizada (referência do TCC)
+python trainer_cnn.py
 ```
 
-Ao final, será gerado o arquivo:
+Ao final do treino são gerados:
 
-```text
-trash_classifier_model_finetuned.keras
-```
+- `trash_classifier_model_efficientnet.keras` (ou `_cnn.keras`)
+- `class_names.json` — mapeamento de índices para nomes de classes
 
-### 6. Avaliar em conjunto de teste
+### 7. Avaliar em conjunto de teste
 
-```text
+```bash
 python evaluate.py
 ```
 
-O script imprime métricas no console e abre a matriz de confusão em uma janela gráfica.
+### 8. Gerar modelo TFLite
 
-### 7. Gerar modelo TFLite
-
-```text
+```bash
 python tflite_converter.py
 ```
 
-Saída esperada:
-
-```text
-trash_classifier_model_optimized.tflite
-```
-
-Este é o arquivo que será usado pelo aplicativo Android (RecycleApp) via `Interpreter` do TensorFlow Lite.
+Saída: `model_efficientnet_v2.tflite` — arquivo usado pelo app Android.
 
 ---
 
-## 📎 Projeto relacionado:
+## 🔗 Integração com o RecycleApp
 
-**Aplicativo Android (RecycleApp – classificação de lixo com IA)**  
-  👉 [Repositório do RecycleApp](https://github.com/J4g3rWulf/automatic-happiness)
+O arquivo `model_efficientnet_v2.tflite` é copiado para a pasta `assets/` do app Android. A classe `TrashClassifier.kt` faz:
 
-### 🔗 Integração com o RecycleApp
-
-- O arquivo `trash_classifier_model_optimized.tflite` é copiado para a pasta `assets/` do app Android.
-- No app, uma classe utilitária (`TrashClassifier.kt`) faz:
-1. Carregamento da imagem a partir de uma URI;
-2. Redimensionamento para 256×256;
-3. Conversão para `ByteBuffer` float32;
-4. Execução do modelo TFLite;
-5. Mapeamento do índice de classe para o material exibido na interface (Vidro, Papel, Plástico, Metal ou Indefinido).
+1. Carregamento da imagem a partir de uma URI
+2. Redimensionamento para 256×256
+3. Conversão para `ByteBuffer` float32 com valores `[0–255]` (o pré-processamento é interno ao modelo via `include_preprocessing=True`)
+4. Execução do modelo TFLite com `CONFIDENCE_THRESHOLD = 0.65`
+5. Mapeamento do índice de classe para o material exibido na interface (Vidro, Papel, Plástico, Metal ou Indefinido)
 
 ---
 
 ## 👥 Equipe
 
-Projeto de rede neural desenvolvido como parte do TCC do curso de Ciência da Computação – Universidade Veiga de Almeida, integrado ao aplicativo móvel RecycleApp.
+Projeto desenvolvido como parte do TCC do curso de Ciência da Computação — Universidade Veiga de Almeida, integrado ao aplicativo móvel RecycleApp. Melhorias pós-TCC realizadas voluntariamente.
 
-- Responsáveis pelo desenvolvimento do modelo de IA
-  - 🧑‍💻 Davi Millan Alves
-  - 🧑‍💻 Gabriel Mesquita Gusmão
-
-
-
+- **Davi Millan Alves**
+- **Gabriel Mesquita Gusmão**
+- **Gianluca do Nascimento Paz**
