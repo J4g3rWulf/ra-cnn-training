@@ -195,3 +195,9 @@ model.fit(
 
 # Salvar modelo treinado
 model.save('trash_classifier_model_finetuned.keras')
+
+# Salvar mapeamento de classes para garantir consistência com o app
+import json
+with open('class_names.json', 'w') as f:
+    json.dump(class_names, f, indent=2)
+print(f"Classes salvas: {class_names}")
