@@ -96,15 +96,19 @@ model = models.Sequential([
     layers.MaxPooling2D(2, 2),                              # Redução de dimensionalidade
 
     layers.Conv2D(64, (3, 3), activation='relu'),           # Segunda camada convolucional
+    layers.BatchNormalization(),
     layers.MaxPooling2D(2, 2),
 
     layers.Conv2D(128, (3, 3), activation='relu'),          # Terceira camada convolucional
+    layers.BatchNormalization(),
     layers.MaxPooling2D(2, 2),
 
     layers.Conv2D(256, (3,3), activation='relu'),           # Quarta camada convolucional
+    layers.BatchNormalization(),
     layers.MaxPooling2D(2, 2),
 
     layers.Conv2D(512, (3,3), activation='relu'),           # Quinta camada convolucional
+    layers.BatchNormalization(),
     layers.MaxPooling2D(2, 2),
 
     layers.GlobalAveragePooling2D(),                        # Pooling global em vez de achatar
