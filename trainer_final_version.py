@@ -1,7 +1,7 @@
 # train_model.py
 import tensorflow as tf
 from tensorflow.keras import layers, models, regularizers
-from tensorflow.keras.callbacks import EarlyStopping, ReduceLROnPlateau
+from tensorflow.keras.callbacks import EarlyStopping, ReduceLROnPlateau, ModelCheckpoint
 
 # Número de threads usadas dentro de uma operação individual (como multiplicação de matrizes)
 tf.config.threading.set_intra_op_parallelism_threads(8)
@@ -133,6 +133,13 @@ early_stop_initial = EarlyStopping(
     restore_best_weights=True     
 )
 
+checkpoint = ModelCheckpoint(
+    filepath='checkpoints/model_epoch_{epoch:02d}_val{val_accuracy:.2f}.keras',
+    monitor='val_accuracy',
+    save_best_only=True,      # Salva apenas quando val_accuracy melhorar
+    verbose=1
+)
+
 reduce_lr_secondary = ReduceLROnPlateau(
     monitor='val_loss',   
     factor=0.3,           
@@ -160,7 +167,8 @@ model.fit(
     validation_data=val_ds,                     
     epochs=EPOCHS_INITIAL,                      
     callbacks=[early_stop_initial,              
-               reduce_lr]                       
+           reduce_lr,
+           checkpoint]                       
 )
 
 current_lr = float(model.optimizer.learning_rate.numpy())
@@ -177,7 +185,8 @@ model.fit(
     validation_data=val_ds,         
     epochs=EPOCHS_FINE_TUNE,        
     callbacks=[early_stop_secondary, 
-               reduce_lr_secondary]  
+           reduce_lr_secondary,
+           checkpoint]  
 )
 
 # Salvar modelo treinado
