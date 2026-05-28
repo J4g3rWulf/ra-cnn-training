@@ -1,0 +1,11 @@
+# Modelos treinados (arquivos pesados — gerados localmente)
+*.keras
+checkpoints/
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+
+# Dataset processado (gerado pelo resize_images.py)
+images/train_resized/
