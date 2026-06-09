@@ -5,7 +5,7 @@
 > O objetivo do modelo é **classificar imagens de resíduos** em 10 categorias específicas (ex.: garrafa de vidro, copo plástico, papel amassado, etc.), mapeadas para 4 superclasses de reciclagem (Vidro, Plástico, Papel, Metal), gerando um **arquivo `.tflite` otimizado para rodar localmente no Android**, sem necessidade de internet.
 
 > O código-fonte do aplicativo Android que integra este modelo está disponível em:
-> 👉 [Repositório do RecycleApp](https://github.com/J4g3rWulf/automatic-happiness)
+> 👉 [Repositório do RecycleApp](https://github.com/J4g3rWulf/ra-mobile-app)
 
 ---
 
@@ -51,7 +51,7 @@ Ambas as abordagens estão documentadas e disponíveis neste repositório para f
 ## 🧱 Estrutura do projeto
 
 ```text
-recycle-model-test/
+ra-cnn-training/
 ├─ images/
 │  ├─ train/                # Conjunto de treino + validação (subpastas por classe)
 │  │  ├─ glass_bottle/
@@ -213,11 +213,7 @@ Carrega o modelo e o conjunto de teste e calcula:
 - Matriz de confusão (visualizada via Seaborn)
 
 ```python
-model = tf.keras.models.load_model(
-    'trash_classifier_model_efficientnet.keras',
-    compile=False,
-    custom_objects={'focal_loss_multiclass': focal_loss_multiclass}
-)
+model = tf.keras.models.load_model('trash_classifier_model_efficientnet.keras', compile=False)
 ```
 
 #### Resultados do modelo EfficientNetV2B0 v2
@@ -270,8 +266,8 @@ O `custom_objects` é necessário porque o modelo foi salvo com a função de pe
 ### 1. Clonar o repositório
 
 ```bash
-git clone https://github.com/GianlucaPaz/solid-dollop.git
-cd solid-dollop
+git clone https://github.com/J4g3rWulf/ra-cnn-training.git
+cd ra-cnn-training
 ```
 
 ### 2. Criar e ativar ambiente virtual
